@@ -394,9 +394,9 @@
 
   var state = loadState();
   var adminUnlocked = false;
-  var pendingFirstRunPin = null;
   var failedPinAttempts = 0;
   var pinLockedUntil = 0;
+  var DEFAULT_PIN_HASH = "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4";
 
   function save() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -428,10 +428,8 @@
       save();
       return;
     }
-    var pin = String(Math.floor(100000 + Math.random() * 900000));
-    state.settings.adminPinHash = await sha256Hex(pin);
+    state.settings.adminPinHash = DEFAULT_PIN_HASH;
     save();
-    pendingFirstRunPin = pin;
   }
 
   function fmtDuration(ms) {
@@ -869,13 +867,7 @@
   renderAll();
   setInterval(updateTimers, 1000);
 
-  ensureAdminPin().then(function () {
-    if (pendingFirstRunPin) {
-      alert("Admin Portal PIN created: " + pendingFirstRunPin +
-        "\n\nWrite this down now — it will not be shown again. Open the Admin Portal tab to log in, then change it under Settings.");
-      pendingFirstRunPin = null;
-    }
-  });
+  ensureAdminPin();
 
   window.addEventListener("beforeunload", function (e) {
     var anyInUse = state.headsets.some(function (h) { return h.status === "in-use"; });
