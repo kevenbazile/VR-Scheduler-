@@ -135,7 +135,7 @@
     margin-bottom: 12px;
     flex-wrap: wrap;
   }
-  .log-toolbar input[type=text] {
+  .log-toolbar input {
     background: var(--panel);
     border: 1px solid var(--border);
     color: var(--text);
@@ -143,6 +143,7 @@
     border-radius: 8px;
     min-width: 220px;
   }
+  .log-toolbar input[type=number] { min-width: 80px; }
   .btn {
     background: var(--panel-2);
     border: 1px solid var(--border);
@@ -230,7 +231,12 @@
 
 <main>
   <section id="view-checkin" class="view active">
+    <h3 class="section-title">Headsets</h3>
     <div class="grid" id="checkinGrid"></div>
+
+    <h3 class="section-title">Accessories</h3>
+    <div class="grid" id="accCheckinGrid"></div>
+    <div class="empty" id="accCheckinEmpty" style="display:none;">No accessories set up yet.</div>
   </section>
 
   <section id="view-admin" class="view">
@@ -288,12 +294,77 @@
         <div class="empty" id="logEmpty" style="display:none;">No usage recorded yet.</div>
       </div>
 
+      <h3 class="section-title">Accessories</h3>
+
+      <div class="log-toolbar">
+        <input type="text" id="accItemNameInput" placeholder="Item name, e.g. HDMI Adapter">
+        <input type="number" id="accItemQtyInput" min="1" value="1" placeholder="Qty">
+        <button class="btn primary" id="accAddItemBtn">Add Item</button>
+      </div>
+      <div class="table-wrap">
+        <table id="accManageTable">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Available</th>
+              <th>Total</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="accManageTbody"></tbody>
+        </table>
+        <div class="empty" id="accManageEmpty" style="display:none;">No accessory items yet. Add one above.</div>
+      </div>
+
+      <h4 style="color:var(--muted); font-size:0.85rem; text-transform:uppercase; letter-spacing:0.04em; margin:24px 0 12px;">Currently Borrowed</h4>
+      <div class="table-wrap">
+        <table id="accActiveTable">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Student ID</th>
+              <th>Email</th>
+              <th>Checked In</th>
+              <th>Duration</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="accActiveTbody"></tbody>
+        </table>
+        <div class="empty" id="accActiveEmpty" style="display:none;">Nothing is currently borrowed.</div>
+      </div>
+
+      <h4 style="color:var(--muted); font-size:0.85rem; text-transform:uppercase; letter-spacing:0.04em; margin:24px 0 12px;">Usage Log</h4>
+      <div class="log-toolbar">
+        <input type="text" id="accLogSearch" placeholder="Search by student ID or email...">
+        <div style="display:flex; gap:8px;">
+          <button class="btn primary" id="accExportCsvBtn">Export CSV</button>
+          <button class="btn danger" id="accClearLogBtn">Clear Log</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="accLogTable">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Student ID</th>
+              <th>Email</th>
+              <th>Checked In</th>
+              <th>Returned</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody id="accLogTbody"></tbody>
+        </table>
+        <div class="empty" id="accLogEmpty" style="display:none;">No usage recorded yet.</div>
+      </div>
+
       <details class="settings">
         <summary>Settings</summary>
         <div class="box">
           <div class="field">
             <label>Required email domain (leave blank to allow any)</label>
-            <input type="text" id="emailDomainInput" placeholder="e.g. stjohns.edu">
+            <input type="text" id="emailDomainInput" placeholder="e.g. sju.edu">
           </div>
           <div class="field">
             <label>Change Admin PIN</label>
@@ -338,6 +409,39 @@
     <div class="actions">
       <button class="cancel" id="checkoutCancelBtn">Cancel</button>
       <button class="confirm checkout-color" id="checkoutConfirmBtn">Confirm Check In</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="accCheckinBackdrop">
+  <div class="modal">
+    <h2 id="accCheckinTitle">Check In Item</h2>
+    <p class="sub">Enter the student's ID and SJU email to borrow this item.</p>
+    <div class="field">
+      <label>Student ID</label>
+      <input type="text" id="accStudentIdInput" inputmode="numeric" autocomplete="off">
+      <div class="err" id="accStudentIdErr">Student ID is required.</div>
+    </div>
+    <div class="field">
+      <label>SJU Email</label>
+      <input type="email" id="accEmailInput" autocomplete="off">
+      <div class="err" id="accEmailErr">Enter a valid email.</div>
+    </div>
+    <div class="actions">
+      <button class="cancel" id="accCheckinCancelBtn">Cancel</button>
+      <button class="confirm" id="accCheckinConfirmBtn">Check In</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="accCheckoutBackdrop">
+  <div class="modal">
+    <h2>Check In Item</h2>
+    <p class="sub">Confirm the item has been returned and is ready to be borrowed again.</p>
+    <div class="checkin-summary" id="accCheckoutSummary"></div>
+    <div class="actions">
+      <button class="cancel" id="accCheckoutCancelBtn">Cancel</button>
+      <button class="confirm checkout-color" id="accCheckoutConfirmBtn">Confirm Check In</button>
     </div>
   </div>
 </div>
@@ -389,10 +493,25 @@
     for (var i = 1; i <= HEADSET_COUNT; i++) {
       headsets.push({ id: i, status: "available", session: null });
     }
-    return { headsets: headsets, log: [], settings: { emailDomain: "" }, nextLogId: 1 };
+    return { headsets: headsets, log: [], settings: { emailDomain: "sju.edu" }, nextLogId: 1 };
+  }
+
+  function defaultAccessories() {
+    return { items: [], active: [], log: [], nextItemId: 1, nextActiveId: 1, nextLogId: 1, seededDefaults: false };
   }
 
   var state = loadState();
+  if (!state.settings.emailDomainSeeded) {
+    state.settings.emailDomain = "sju.edu";
+    state.settings.emailDomainSeeded = true;
+    save();
+  }
+  state.accessories = state.accessories || defaultAccessories();
+  if (!state.accessories.seededDefaults) {
+    state.accessories.items.push({ id: state.accessories.nextItemId++, name: "USB-C to USB-C (Mac)", totalQty: 6 });
+    state.accessories.seededDefaults = true;
+    save();
+  }
   var adminUnlocked = false;
   var failedPinAttempts = 0;
   var pinLockedUntil = 0;
@@ -573,13 +692,112 @@
     logEmpty.style.display = rows.length ? "none" : "block";
   }
 
+  function accAvailable(item) {
+    var borrowed = state.accessories.active.filter(function (a) { return a.itemId === item.id; }).length;
+    return item.totalQty - borrowed;
+  }
+
+  function renderAccCheckinGrid() {
+    var grid = document.getElementById("accCheckinGrid");
+    var empty = document.getElementById("accCheckinEmpty");
+    var items = state.accessories.items;
+    grid.innerHTML = "";
+    items.forEach(function (item) {
+      var available = accAvailable(item);
+      var statusClass = available > 0 ? "available" : "in-use";
+      var card = document.createElement("div");
+      card.className = "card " + statusClass;
+      var body = '<div class="hs-id">' + escapeHtml(item.name) + '</div>' +
+                 '<span class="badge ' + statusClass + '">' + available + ' of ' + item.totalQty + ' Available</span>' +
+                 '<div class="who">&nbsp;</div><div class="timer">&nbsp;</div>';
+      if (available > 0) {
+        body += '<button data-action="acc-checkin" data-id="' + item.id + '">Check In</button>';
+      } else {
+        body += '<button disabled style="opacity:0.4; cursor:default;">Out of Stock</button>';
+      }
+      card.innerHTML = body;
+      grid.appendChild(card);
+    });
+    grid.style.display = items.length ? "grid" : "none";
+    empty.style.display = items.length ? "none" : "block";
+  }
+
+  function renderAccManageList() {
+    var tbody = document.getElementById("accManageTbody");
+    var empty = document.getElementById("accManageEmpty");
+    var items = state.accessories.items;
+    tbody.innerHTML = "";
+    items.forEach(function (item) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + escapeHtml(item.name) + "</td>" +
+        "<td>" + accAvailable(item) + "</td>" +
+        "<td>" + item.totalQty + "</td>" +
+        "<td><button class='btn danger' data-action='acc-remove-item' data-id='" + item.id + "'>Remove</button></td>";
+      tbody.appendChild(tr);
+    });
+    empty.style.display = items.length ? "none" : "block";
+  }
+
+  function renderAccActive() {
+    var tbody = document.getElementById("accActiveTbody");
+    var empty = document.getElementById("accActiveEmpty");
+    var records = state.accessories.active;
+    tbody.innerHTML = "";
+    records.forEach(function (rec) {
+      var item = state.accessories.items.find(function (i) { return i.id === rec.itemId; });
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + escapeHtml(item ? item.name : "(removed item)") + "</td>" +
+        "<td>" + escapeHtml(rec.studentId) + "</td>" +
+        "<td class='email'>" + escapeHtml(rec.email) + "</td>" +
+        "<td>" + fmtDateTime(rec.checkinAt) + "</td>" +
+        "<td class='duration timer' data-since='" + rec.checkinAt + "'>0m 0s</td>" +
+        "<td><button data-action='acc-checkout' data-id='" + rec.id + "'>Check In</button></td>";
+      tbody.appendChild(tr);
+    });
+    empty.style.display = records.length ? "none" : "block";
+  }
+
+  function renderAccLog() {
+    var accLogTbody = document.getElementById("accLogTbody");
+    var accLogEmpty = document.getElementById("accLogEmpty");
+    var query = document.getElementById("accLogSearch").value.trim().toLowerCase();
+    var rows = state.accessories.log
+      .slice()
+      .sort(function (a, b) { return new Date(b.checkinAt) - new Date(a.checkinAt); })
+      .filter(function (e) {
+        if (!query) return true;
+        return (e.studentId || "").toLowerCase().indexOf(query) !== -1 ||
+               (e.email || "").toLowerCase().indexOf(query) !== -1;
+      });
+
+    accLogTbody.innerHTML = "";
+    rows.forEach(function (e) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + escapeHtml(e.itemName) + "</td>" +
+        "<td>" + escapeHtml(e.studentId) + "</td>" +
+        "<td class='email'>" + escapeHtml(e.email) + "</td>" +
+        "<td>" + fmtDateTime(e.checkinAt) + "</td>" +
+        "<td>" + fmtDateTime(e.checkoutAt) + "</td>" +
+        "<td class='duration'>" + fmtDuration(e.durationMs) + "</td>";
+      accLogTbody.appendChild(tr);
+    });
+    accLogEmpty.style.display = rows.length ? "none" : "block";
+  }
+
   function renderAll() {
     renderStats();
     renderCheckinGrid();
+    renderAccCheckinGrid();
     if (adminUnlocked) {
       renderAdminGrid();
       renderActiveSessions();
       renderLog();
+      renderAccManageList();
+      renderAccActive();
+      renderAccLog();
     }
   }
 
@@ -609,6 +827,9 @@
       renderAdminGrid();
       renderActiveSessions();
       renderLog();
+      renderAccManageList();
+      renderAccActive();
+      renderAccLog();
     } else {
       adminLockScreen.style.display = "block";
       adminContent.style.display = "none";
@@ -781,6 +1002,170 @@
     closeCheckoutModal();
   });
 
+  // ---------- Accessory check-in modal (student self-serve) ----------
+
+  var accCheckinBackdrop = document.getElementById("accCheckinBackdrop");
+  var accStudentIdInput = document.getElementById("accStudentIdInput");
+  var accEmailInput = document.getElementById("accEmailInput");
+  var accStudentIdErr = document.getElementById("accStudentIdErr");
+  var accEmailErr = document.getElementById("accEmailErr");
+  var pendingAccItemId = null;
+
+  function openAccCheckinModal(itemId) {
+    var item = state.accessories.items.find(function (i) { return i.id === itemId; });
+    if (!item || accAvailable(item) <= 0) return;
+    pendingAccItemId = itemId;
+    document.getElementById("accCheckinTitle").textContent = "Check In " + item.name;
+    accStudentIdInput.value = "";
+    accEmailInput.value = "";
+    accStudentIdErr.style.display = "none";
+    accEmailErr.style.display = "none";
+    accCheckinBackdrop.classList.add("open");
+    setTimeout(function () { accStudentIdInput.focus(); }, 50);
+  }
+
+  function closeAccCheckinModal() {
+    accCheckinBackdrop.classList.remove("open");
+    pendingAccItemId = null;
+  }
+
+  document.getElementById("accCheckinCancelBtn").addEventListener("click", closeAccCheckinModal);
+  accCheckinBackdrop.addEventListener("click", function (e) {
+    if (e.target === accCheckinBackdrop) closeAccCheckinModal();
+  });
+
+  document.getElementById("accCheckinConfirmBtn").addEventListener("click", function () {
+    var studentId = accStudentIdInput.value.trim();
+    var email = accEmailInput.value.trim();
+    var valid = true;
+
+    if (!studentId) {
+      accStudentIdErr.style.display = "block";
+      valid = false;
+    } else {
+      accStudentIdErr.style.display = "none";
+    }
+
+    if (!isValidEmail(email)) {
+      var domain = (state.settings.emailDomain || "").trim();
+      accEmailErr.textContent = domain ? ("Enter a valid " + domain + " email.") : "Enter a valid email.";
+      accEmailErr.style.display = "block";
+      valid = false;
+    } else {
+      accEmailErr.style.display = "none";
+    }
+
+    if (!valid || pendingAccItemId == null) return;
+
+    var item = state.accessories.items.find(function (i) { return i.id === pendingAccItemId; });
+    if (!item || accAvailable(item) <= 0) { closeAccCheckinModal(); renderAll(); return; }
+
+    state.accessories.active.push({
+      id: state.accessories.nextActiveId++,
+      itemId: item.id,
+      studentId: studentId,
+      email: email,
+      checkinAt: new Date().toISOString()
+    });
+    save();
+    renderAll();
+    closeAccCheckinModal();
+  });
+
+  // ---------- Accessory check-out modal (admin only, ends borrow) ----------
+
+  var accCheckoutBackdrop = document.getElementById("accCheckoutBackdrop");
+  var accCheckoutSummary = document.getElementById("accCheckoutSummary");
+  var pendingAccActiveId = null;
+
+  function openAccCheckoutModal(activeId) {
+    var rec = state.accessories.active.find(function (a) { return a.id === activeId; });
+    if (!rec) return;
+    var item = state.accessories.items.find(function (i) { return i.id === rec.itemId; });
+    pendingAccActiveId = activeId;
+    var elapsed = Date.now() - new Date(rec.checkinAt).getTime();
+    accCheckoutSummary.innerHTML =
+      "<div><strong>" + escapeHtml(item ? item.name : "(removed item)") + "</strong></div>" +
+      "<div>Student ID: " + escapeHtml(rec.studentId) + "</div>" +
+      "<div>Email: " + escapeHtml(rec.email) + "</div>" +
+      "<div>Checked in: " + fmtDateTime(rec.checkinAt) + "</div>" +
+      "<div>Duration so far: " + fmtDuration(elapsed) + "</div>";
+    accCheckoutBackdrop.classList.add("open");
+  }
+
+  function closeAccCheckoutModal() {
+    accCheckoutBackdrop.classList.remove("open");
+    pendingAccActiveId = null;
+  }
+
+  document.getElementById("accCheckoutCancelBtn").addEventListener("click", closeAccCheckoutModal);
+  accCheckoutBackdrop.addEventListener("click", function (e) {
+    if (e.target === accCheckoutBackdrop) closeAccCheckoutModal();
+  });
+
+  document.getElementById("accCheckoutConfirmBtn").addEventListener("click", function () {
+    if (pendingAccActiveId == null) return;
+    var idx = state.accessories.active.findIndex(function (a) { return a.id === pendingAccActiveId; });
+    if (idx === -1) return;
+    var rec = state.accessories.active[idx];
+    var item = state.accessories.items.find(function (i) { return i.id === rec.itemId; });
+
+    var checkoutAt = new Date().toISOString();
+    var durationMs = new Date(checkoutAt).getTime() - new Date(rec.checkinAt).getTime();
+
+    state.accessories.log.push({
+      id: state.accessories.nextLogId++,
+      itemId: rec.itemId,
+      itemName: item ? item.name : "(removed item)",
+      studentId: rec.studentId,
+      email: rec.email,
+      checkinAt: rec.checkinAt,
+      checkoutAt: checkoutAt,
+      durationMs: durationMs
+    });
+
+    state.accessories.active.splice(idx, 1);
+
+    save();
+    renderAll();
+    closeAccCheckoutModal();
+  });
+
+  // ---------- Manage accessory items ----------
+
+  document.getElementById("accAddItemBtn").addEventListener("click", function () {
+    var nameInput = document.getElementById("accItemNameInput");
+    var qtyInput = document.getElementById("accItemQtyInput");
+    var name = nameInput.value.trim();
+    var qty = parseInt(qtyInput.value, 10);
+
+    if (!name) { alert("Enter an item name."); return; }
+    if (!qty || qty < 1) { alert("Enter a quantity of 1 or more."); return; }
+
+    state.accessories.items.push({ id: state.accessories.nextItemId++, name: name, totalQty: qty });
+    save();
+    nameInput.value = "";
+    qtyInput.value = "1";
+    renderAll();
+  });
+
+  document.getElementById("accManageTbody").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-action='acc-remove-item']");
+    if (!btn) return;
+    var itemId = parseInt(btn.getAttribute("data-id"), 10);
+    var item = state.accessories.items.find(function (i) { return i.id === itemId; });
+    if (!item) return;
+    var borrowedCount = state.accessories.active.filter(function (a) { return a.itemId === itemId; }).length;
+    if (borrowedCount > 0) {
+      alert(borrowedCount + " unit(s) of \"" + item.name + "\" are currently checked out. Check them in before removing this item.");
+      return;
+    }
+    if (!window.confirm("Remove \"" + item.name + "\" from the accessory inventory?")) return;
+    state.accessories.items = state.accessories.items.filter(function (i) { return i.id !== itemId; });
+    save();
+    renderAll();
+  });
+
   // ---------- Grid click delegation ----------
 
   checkinGrid.addEventListener("click", function (e) {
@@ -793,6 +1178,18 @@
     var btn = e.target.closest("button[data-action='checkout']");
     if (!btn) return;
     openCheckoutModal(parseInt(btn.getAttribute("data-id"), 10));
+  });
+
+  document.getElementById("accCheckinGrid").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-action='acc-checkin']");
+    if (!btn) return;
+    openAccCheckinModal(parseInt(btn.getAttribute("data-id"), 10));
+  });
+
+  document.getElementById("accActiveTbody").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-action='acc-checkout']");
+    if (!btn) return;
+    openAccCheckoutModal(parseInt(btn.getAttribute("data-id"), 10));
   });
 
   // ---------- Log toolbar ----------
@@ -837,6 +1234,52 @@
     var ok = window.confirm("This permanently deletes " + state.log.length + " logged session(s) from this browser. Export CSV first if you need a record. Continue?");
     if (!ok) return;
     state.log = [];
+    save();
+    renderAll();
+  });
+
+  function downloadCsv(rows, filenamePrefix) {
+    function csvField(v) {
+      var s = String(v == null ? "" : v);
+      if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    }
+    var csv = rows.map(function (r) { return r.map(csvField).join(","); }).join("\r\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filenamePrefix + "-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  document.getElementById("accLogSearch").addEventListener("input", renderAccLog);
+
+  document.getElementById("accExportCsvBtn").addEventListener("click", function () {
+    var header = ["Item", "Student ID", "Email", "Checked In", "Returned", "Duration (min)"];
+    var rows = state.accessories.log.slice().sort(function (a, b) {
+      return new Date(a.checkinAt) - new Date(b.checkinAt);
+    }).map(function (e) {
+      return [
+        e.itemName,
+        e.studentId,
+        e.email,
+        new Date(e.checkinAt).toLocaleString(),
+        new Date(e.checkoutAt).toLocaleString(),
+        (e.durationMs / 60000).toFixed(1)
+      ];
+    });
+    downloadCsv([header].concat(rows), "vr-accessory-usage");
+  });
+
+  document.getElementById("accClearLogBtn").addEventListener("click", function () {
+    if (!state.accessories.log.length) return;
+    var ok = window.confirm("This permanently deletes " + state.accessories.log.length + " logged borrow(s) from this browser. Export CSV first if you need a record. Continue?");
+    if (!ok) return;
+    state.accessories.log = [];
     save();
     renderAll();
   });
