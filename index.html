@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VR Headset Scheduler</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #253449;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --green-bg: #14532d;
+    --amber: #f59e0b;
+    --amber-bg: #78350f;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-tap-highlight-color: transparent;
+  }
+  header {
+    padding: 20px 24px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 1.6rem; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 0.95rem; }
+  .stats-bar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 14px;
+    min-width: 90px;
+    text-align: center;
+  }
+  .stat .num { font-size: 1.3rem; font-weight: 700; }
+  .stat .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+  nav.tabs {
+    display: flex;
+    gap: 6px;
+    padding: 0 24px;
+    margin-top: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  nav.tabs button {
+    background: none;
+    border: none;
+    color: var(--muted);
+    padding: 10px 16px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+  }
+  nav.tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+  }
+
+  main { padding: 20px 24px 60px; max-width: 1200px; margin: 0 auto; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 150px;
+  }
+  .card.available { border-color: #2f6b4a; }
+  .card.in-use { border-color: var(--amber); background: linear-gradient(180deg, var(--panel), var(--panel-2)); }
+  .card .hs-id { font-size: 1.4rem; font-weight: 700; }
+  .badge {
+    align-self: flex-start;
+    font-size: 0.7rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    font-weight: 700;
+  }
+  .badge.available { background: var(--green-bg); color: #86efac; }
+  .badge.in-use { background: var(--amber-bg); color: #fcd34d; }
+  .card .who { font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+  .card .timer { font-size: 0.9rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .card button {
+    margin-top: auto;
+    border: none;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .card.available button { background: var(--green); color: #04240f; }
+  .card.in-use button { background: var(--amber); color: #3a1e00; }
+  .card .waiting { color: var(--muted); font-size: 0.85rem; font-style: italic; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
+  td.email, td.duration { white-space: normal; }
+  .log-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .log-toolbar input[type=text] {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 8px;
+    min-width: 220px;
+  }
+  .btn {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #04283b; font-weight: 700; }
+  .btn.danger { border-color: var(--red); color: #fca5a5; }
+  .table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 4px 10px; }
+
+  .empty { color: var(--muted); padding: 30px; text-align: center; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 22px; width: 100%; max-width: 380px;
+  }
+  .modal h2 { margin: 0 0 4px; font-size: 1.2rem; }
+  .modal p.sub { color: var(--muted); margin: 0 0 16px; font-size: 0.85rem; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 5px; }
+  .field input {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 1rem;
+  }
+  .field .err { color: var(--red); font-size: 0.78rem; margin-top: 4px; display: none; }
+  .modal .actions { display: flex; gap: 10px; margin-top: 18px; }
+  .modal .actions button { flex: 1; padding: 11px; border-radius: 8px; border: none; font-weight: 700; cursor: pointer; font-size: 0.95rem; }
+  .modal .actions .confirm { background: var(--accent); color: #04283b; }
+  .modal .actions .confirm.checkout-color { background: var(--amber); color: #3a1e00; }
+  .modal .actions .cancel { background: var(--panel-2); color: var(--text); }
+  .modal .checkin-summary { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 14px; font-size: 0.88rem; }
+  .modal .checkin-summary div { margin-bottom: 4px; }
+
+  details.settings { margin-top: 24px; }
+  details.settings summary { color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+  details.settings .box { margin-top: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; max-width: 420px; }
+  details.settings .field { margin-bottom: 10px; }
+  details.settings .hint { color: var(--muted); font-size: 0.78rem; margin: -4px 0 10px; }
+
+  .admin-lock {
+    max-width: 340px;
+    margin: 60px auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    text-align: center;
+  }
+  .admin-lock h2 { margin-top: 0; }
+  .admin-lock input {
+    width: 100%; text-align: center; letter-spacing: 0.3em; font-size: 1.3rem;
+    padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); margin: 14px 0 8px;
+  }
+  .admin-lock .err { color: var(--red); font-size: 0.8rem; min-height: 1.1em; }
+
+  h3.section-title { font-size: 1rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 30px 0 12px; }
+  h3.section-title:first-child { margin-top: 0; }
+
+  footer { text-align: center; color: var(--muted); font-size: 0.75rem; padding: 10px 0 30px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>VR Headset Scheduler</h1>
+    <p>16 headsets &middot; students check in to start, admin checks the headset back in when finished</p>
+  </div>
+  <div class="stats-bar" id="statsBar"></div>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" data-view="checkin">Check In</button>
+  <button class="tab-btn" data-view="admin">Admin Portal</button>
+</nav>
+
+<main>
+  <section id="view-checkin" class="view active">
+    <div class="grid" id="checkinGrid"></div>
+  </section>
+
+  <section id="view-admin" class="view">
+    <div id="adminLockScreen" class="admin-lock" style="display:none;">
+      <h2>Admin Portal</h2>
+      <p style="color:var(--muted); font-size:0.9rem;">Enter the admin PIN to continue.</p>
+      <input type="password" id="adminPinInput" inputmode="numeric" placeholder="PIN">
+      <div class="err" id="adminPinErr"></div>
+      <button class="btn primary" id="adminUnlockBtn" style="width:100%; margin-top:6px;">Unlock</button>
+    </div>
+
+    <div id="adminContent" style="display:none;">
+      <h3 class="section-title">Headsets</h3>
+      <div class="grid" id="adminGrid"></div>
+
+      <h3 class="section-title">Currently Checked Out</h3>
+      <div class="table-wrap">
+        <table id="activeTable">
+          <thead>
+            <tr>
+              <th>Headset</th>
+              <th>Student ID</th>
+              <th>Email</th>
+              <th>Checked In</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody id="activeTbody"></tbody>
+        </table>
+        <div class="empty" id="activeEmpty" style="display:none;">No headsets are currently checked out.</div>
+      </div>
+
+      <h3 class="section-title">Usage Log</h3>
+      <div class="log-toolbar">
+        <input type="text" id="logSearch" placeholder="Search by student ID or email...">
+        <div style="display:flex; gap:8px;">
+          <button class="btn primary" id="exportCsvBtn">Export CSV</button>
+          <button class="btn danger" id="clearLogBtn">Clear Log</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="logTable">
+          <thead>
+            <tr>
+              <th>Headset</th>
+              <th>Student ID</th>
+              <th>Email</th>
+              <th>Checked In</th>
+              <th>Returned</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+          <tbody id="logTbody"></tbody>
+        </table>
+        <div class="empty" id="logEmpty" style="display:none;">No usage recorded yet.</div>
+      </div>
+
+      <details class="settings">
+        <summary>Settings</summary>
+        <div class="box">
+          <div class="field">
+            <label>Required email domain (leave blank to allow any)</label>
+            <input type="text" id="emailDomainInput" placeholder="e.g. stjohns.edu">
+          </div>
+          <div class="field">
+            <label>Change Admin PIN</label>
+            <input type="password" id="adminPinSetting" inputmode="numeric" placeholder="Leave blank to keep current PIN" autocomplete="new-password">
+            <div class="hint">Stored as a secure hash, never shown again once set. Use 6+ digits or a passphrase &mdash; longer is harder to guess or brute-force.</div>
+          </div>
+          <button class="btn" id="saveSettingsBtn">Save</button>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>Data is stored only in this browser. Export CSV regularly to keep a permanent record.</footer>
+
+<div class="modal-backdrop" id="checkinBackdrop">
+  <div class="modal">
+    <h2 id="checkinTitle">Check In Headset</h2>
+    <p class="sub">Enter the student's ID and SJU email to start tracking usage.</p>
+    <div class="field">
+      <label>Student ID</label>
+      <input type="text" id="studentIdInput" inputmode="numeric" autocomplete="off">
+      <div class="err" id="studentIdErr">Student ID is required.</div>
+    </div>
+    <div class="field">
+      <label>SJU Email</label>
+      <input type="email" id="emailInput" autocomplete="off">
+      <div class="err" id="emailErr">Enter a valid email.</div>
+    </div>
+    <div class="actions">
+      <button class="cancel" id="checkinCancelBtn">Cancel</button>
+      <button class="confirm" id="checkinConfirmBtn">Check In</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="checkoutBackdrop">
+  <div class="modal">
+    <h2>Check In Headset</h2>
+    <p class="sub">Confirm the headset has been returned and is ready for the next student.</p>
+    <div class="checkin-summary" id="checkoutSummary"></div>
+    <div class="actions">
+      <button class="cancel" id="checkoutCancelBtn">Cancel</button>
+      <button class="confirm checkout-color" id="checkoutConfirmBtn">Confirm Check In</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "vrHeadsetScheduler.v2";
+  var HEADSET_COUNT = 16;
+
+  function migrateFromV1() {
+    var raw = localStorage.getItem("vrHeadsetScheduler.v1");
+    if (!raw) return null;
+    try {
+      var old = JSON.parse(raw);
+      old.settings = old.settings || {};
+      old.log = (old.log || []).map(function (e) {
+        return {
+          id: e.id,
+          headsetId: e.headsetId,
+          studentId: e.studentId,
+          email: e.email,
+          checkinAt: e.checkoutAt,
+          checkoutAt: e.checkinAt,
+          durationMs: e.durationMs
+        };
+      });
+      old.headsets = (old.headsets || []).map(function (h) {
+        if (h.session) {
+          h.session = { studentId: h.session.studentId, email: h.session.email, checkinAt: h.session.checkoutAt };
+        }
+        return h;
+      });
+      return old;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function loadState() {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try { return JSON.parse(raw); } catch (e) { /* fall through to default */ }
+    }
+    var migrated = migrateFromV1();
+    if (migrated) return migrated;
+    var headsets = [];
+    for (var i = 1; i <= HEADSET_COUNT; i++) {
+      headsets.push({ id: i, status: "available", session: null });
+    }
+    return { headsets: headsets, log: [], settings: { emailDomain: "" }, nextLogId: 1 };
+  }
+
+  var state = loadState();
+  var adminUnlocked = false;
+  var pendingFirstRunPin = null;
+  var failedPinAttempts = 0;
+  var pinLockedUntil = 0;
+
+  function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  async function sha256Hex(text) {
+    if (window.crypto && window.crypto.subtle) {
+      try {
+        var bytes = new TextEncoder().encode(text);
+        var digest = await window.crypto.subtle.digest("SHA-256", bytes);
+        return Array.prototype.map.call(new Uint8Array(digest), function (b) {
+          return b.toString(16).padStart(2, "0");
+        }).join("");
+      } catch (e) { /* fall through to non-crypto fallback */ }
+    }
+    var hash = 5381;
+    for (var i = 0; i < text.length; i++) {
+      hash = ((hash << 5) + hash) + text.charCodeAt(i);
+      hash = hash | 0;
+    }
+    return "fnv" + (hash >>> 0).toString(16);
+  }
+
+  async function ensureAdminPin() {
+    if (state.settings.adminPinHash) return;
+    if (state.settings.adminPin) {
+      state.settings.adminPinHash = await sha256Hex(state.settings.adminPin);
+      delete state.settings.adminPin;
+      save();
+      return;
+    }
+    var pin = String(Math.floor(100000 + Math.random() * 900000));
+    state.settings.adminPinHash = await sha256Hex(pin);
+    save();
+    pendingFirstRunPin = pin;
+  }
+
+  function fmtDuration(ms) {
+    var totalMin = Math.floor(ms / 60000);
+    var h = Math.floor(totalMin / 60);
+    var m = totalMin % 60;
+    var s = Math.floor((ms % 60000) / 1000);
+    if (h > 0) return h + "h " + m + "m";
+    if (m > 0) return m + "m " + s + "s";
+    return s + "s";
+  }
+
+  function fmtDateTime(iso) {
+    var d = new Date(iso);
+    return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement("div");
+    div.textContent = str == null ? "" : String(str);
+    return div.innerHTML;
+  }
+
+  // ---------- Rendering ----------
+
+  var checkinGrid = document.getElementById("checkinGrid");
+  var adminGrid = document.getElementById("adminGrid");
+  var statsBar = document.getElementById("statsBar");
+  var logTbody = document.getElementById("logTbody");
+  var logEmpty = document.getElementById("logEmpty");
+
+  function renderStats() {
+    var inUse = state.headsets.filter(function (h) { return h.status === "in-use"; }).length;
+    var today = new Date().toDateString();
+    var todaySessions = state.log.filter(function (e) {
+      return new Date(e.checkinAt).toDateString() === today;
+    });
+    var todayMinutes = todaySessions.reduce(function (sum, e) {
+      return sum + (e.durationMs || 0);
+    }, 0) / 60000;
+
+    statsBar.innerHTML =
+      '<div class="stat"><div class="num">' + inUse + ' / ' + HEADSET_COUNT + '</div><div class="label">In Use</div></div>' +
+      '<div class="stat"><div class="num">' + todaySessions.length + '</div><div class="label">Sessions Today</div></div>' +
+      '<div class="stat"><div class="num">' + Math.round(todayMinutes) + '</div><div class="label">Minutes Today</div></div>';
+  }
+
+  function renderCheckinGrid() {
+    checkinGrid.innerHTML = "";
+    state.headsets.forEach(function (h) {
+      var card = document.createElement("div");
+      card.className = "card " + h.status;
+      var badge = h.status === "available" ? "Available" : "In Use";
+      var body = '<div class="hs-id">Headset ' + (h.id < 10 ? "0" + h.id : h.id) + '</div>' +
+                 '<span class="badge ' + h.status + '">' + badge + '</span>';
+
+      if (h.status === "in-use" && h.session) {
+        body += '<div class="who">&nbsp;</div>';
+        body += '<div class="timer" data-since="' + h.session.checkinAt + '">0m 0s</div>';
+        body += '<div class="waiting">Return to an admin when finished</div>';
+      } else {
+        body += '<div class="who">&nbsp;</div><div class="timer">&nbsp;</div>';
+        body += '<button data-action="checkin" data-id="' + h.id + '">Check In</button>';
+      }
+      card.innerHTML = body;
+      checkinGrid.appendChild(card);
+    });
+  }
+
+  function renderAdminGrid() {
+    adminGrid.innerHTML = "";
+    state.headsets.forEach(function (h) {
+      var card = document.createElement("div");
+      card.className = "card " + h.status;
+      var badge = h.status === "available" ? "Available" : "In Use";
+      var body = '<div class="hs-id">Headset ' + (h.id < 10 ? "0" + h.id : h.id) + '</div>' +
+                 '<span class="badge ' + h.status + '">' + badge + '</span>';
+
+      if (h.status === "in-use" && h.session) {
+        body += '<div class="who">ID: ' + escapeHtml(h.session.studentId) + '<br>' + escapeHtml(h.session.email) + '</div>';
+        body += '<div class="timer" data-since="' + h.session.checkinAt + '">0m 0s</div>';
+        body += '<button data-action="checkout" data-id="' + h.id + '">Check In</button>';
+      } else {
+        body += '<div class="who">&nbsp;</div><div class="timer">&nbsp;</div>';
+        body += '<button disabled style="opacity:0.4; cursor:default;">Available</button>';
+      }
+      card.innerHTML = body;
+      adminGrid.appendChild(card);
+    });
+  }
+
+  function renderActiveSessions() {
+    var activeTbody = document.getElementById("activeTbody");
+    var activeEmpty = document.getElementById("activeEmpty");
+    var inUse = state.headsets.filter(function (h) { return h.status === "in-use" && h.session; });
+
+    activeTbody.innerHTML = "";
+    inUse.forEach(function (h) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + (h.id < 10 ? "0" + h.id : h.id) + "</td>" +
+        "<td>" + escapeHtml(h.session.studentId) + "</td>" +
+        "<td class='email'>" + escapeHtml(h.session.email) + "</td>" +
+        "<td>" + fmtDateTime(h.session.checkinAt) + "</td>" +
+        "<td class='duration timer' data-since='" + h.session.checkinAt + "'>0m 0s</td>";
+      activeTbody.appendChild(tr);
+    });
+    activeEmpty.style.display = inUse.length ? "none" : "block";
+  }
+
+  function updateTimers() {
+    document.querySelectorAll(".timer[data-since]").forEach(function (el) {
+      var since = new Date(el.getAttribute("data-since")).getTime();
+      el.textContent = fmtDuration(Date.now() - since);
+    });
+  }
+
+  function renderLog() {
+    var query = document.getElementById("logSearch").value.trim().toLowerCase();
+    var rows = state.log
+      .slice()
+      .sort(function (a, b) { return new Date(b.checkinAt) - new Date(a.checkinAt); })
+      .filter(function (e) {
+        if (!query) return true;
+        return (e.studentId || "").toLowerCase().indexOf(query) !== -1 ||
+               (e.email || "").toLowerCase().indexOf(query) !== -1;
+      });
+
+    logTbody.innerHTML = "";
+    rows.forEach(function (e) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + (e.headsetId < 10 ? "0" + e.headsetId : e.headsetId) + "</td>" +
+        "<td>" + escapeHtml(e.studentId) + "</td>" +
+        "<td class='email'>" + escapeHtml(e.email) + "</td>" +
+        "<td>" + fmtDateTime(e.checkinAt) + "</td>" +
+        "<td>" + fmtDateTime(e.checkoutAt) + "</td>" +
+        "<td class='duration'>" + fmtDuration(e.durationMs) + "</td>";
+      logTbody.appendChild(tr);
+    });
+    logEmpty.style.display = rows.length ? "none" : "block";
+  }
+
+  function renderAll() {
+    renderStats();
+    renderCheckinGrid();
+    if (adminUnlocked) {
+      renderAdminGrid();
+      renderActiveSessions();
+      renderLog();
+    }
+  }
+
+  // ---------- Tabs ----------
+
+  document.querySelectorAll(".tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+      document.querySelectorAll(".view").forEach(function (v) { v.classList.remove("active"); });
+      btn.classList.add("active");
+      document.getElementById("view-" + btn.getAttribute("data-view")).classList.add("active");
+      if (btn.getAttribute("data-view") === "admin") renderAdminView();
+    });
+  });
+
+  // ---------- Admin lock ----------
+
+  var adminLockScreen = document.getElementById("adminLockScreen");
+  var adminContent = document.getElementById("adminContent");
+  var adminPinInput = document.getElementById("adminPinInput");
+  var adminPinErr = document.getElementById("adminPinErr");
+
+  function renderAdminView() {
+    if (adminUnlocked) {
+      adminLockScreen.style.display = "none";
+      adminContent.style.display = "block";
+      renderAdminGrid();
+      renderActiveSessions();
+      renderLog();
+    } else {
+      adminLockScreen.style.display = "block";
+      adminContent.style.display = "none";
+      adminPinInput.value = "";
+      adminPinErr.textContent = "";
+      setTimeout(function () { adminPinInput.focus(); }, 50);
+    }
+  }
+
+  async function tryUnlock() {
+    var now = Date.now();
+    if (now < pinLockedUntil) {
+      adminPinErr.textContent = "Too many attempts. Try again in " + Math.ceil((pinLockedUntil - now) / 1000) + "s.";
+      return;
+    }
+    var entered = adminPinInput.value.trim();
+    var hash = await sha256Hex(entered);
+    if (state.settings.adminPinHash && hash === state.settings.adminPinHash) {
+      adminUnlocked = true;
+      failedPinAttempts = 0;
+      adminPinErr.textContent = "";
+      renderAdminView();
+    } else {
+      failedPinAttempts++;
+      adminPinInput.value = "";
+      if (failedPinAttempts >= 5) {
+        pinLockedUntil = Date.now() + 30000;
+        failedPinAttempts = 0;
+        adminPinErr.textContent = "Too many attempts. Try again in 30s.";
+      } else {
+        adminPinErr.textContent = "Incorrect PIN.";
+      }
+    }
+  }
+
+  document.getElementById("adminUnlockBtn").addEventListener("click", tryUnlock);
+  adminPinInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") tryUnlock();
+  });
+
+  // ---------- Check-in modal (student self-serve) ----------
+
+  var checkinBackdrop = document.getElementById("checkinBackdrop");
+  var studentIdInput = document.getElementById("studentIdInput");
+  var emailInput = document.getElementById("emailInput");
+  var studentIdErr = document.getElementById("studentIdErr");
+  var emailErr = document.getElementById("emailErr");
+  var pendingCheckinId = null;
+
+  function openCheckinModal(headsetId) {
+    pendingCheckinId = headsetId;
+    document.getElementById("checkinTitle").textContent =
+      "Check In Headset " + (headsetId < 10 ? "0" + headsetId : headsetId);
+    studentIdInput.value = "";
+    emailInput.value = "";
+    studentIdErr.style.display = "none";
+    emailErr.style.display = "none";
+    checkinBackdrop.classList.add("open");
+    setTimeout(function () { studentIdInput.focus(); }, 50);
+  }
+
+  function closeCheckinModal() {
+    checkinBackdrop.classList.remove("open");
+    pendingCheckinId = null;
+  }
+
+  function isValidEmail(value) {
+    var basic = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!basic.test(value)) return false;
+    var domain = (state.settings.emailDomain || "").trim().toLowerCase();
+    if (domain) {
+      return value.toLowerCase().indexOf("@" + domain) !== -1 || value.toLowerCase().endsWith("." + domain);
+    }
+    return true;
+  }
+
+  document.getElementById("checkinCancelBtn").addEventListener("click", closeCheckinModal);
+  checkinBackdrop.addEventListener("click", function (e) {
+    if (e.target === checkinBackdrop) closeCheckinModal();
+  });
+
+  document.getElementById("checkinConfirmBtn").addEventListener("click", function () {
+    var studentId = studentIdInput.value.trim();
+    var email = emailInput.value.trim();
+    var valid = true;
+
+    if (!studentId) {
+      studentIdErr.style.display = "block";
+      valid = false;
+    } else {
+      studentIdErr.style.display = "none";
+    }
+
+    if (!isValidEmail(email)) {
+      var domain = (state.settings.emailDomain || "").trim();
+      emailErr.textContent = domain ? ("Enter a valid " + domain + " email.") : "Enter a valid email.";
+      emailErr.style.display = "block";
+      valid = false;
+    } else {
+      emailErr.style.display = "none";
+    }
+
+    if (!valid || pendingCheckinId == null) return;
+
+    var headset = state.headsets.find(function (h) { return h.id === pendingCheckinId; });
+    headset.status = "in-use";
+    headset.session = {
+      studentId: studentId,
+      email: email,
+      checkinAt: new Date().toISOString()
+    };
+    save();
+    renderAll();
+    closeCheckinModal();
+  });
+
+  // ---------- Check-out modal (admin only, ends session) ----------
+
+  var checkoutBackdrop = document.getElementById("checkoutBackdrop");
+  var checkoutSummary = document.getElementById("checkoutSummary");
+  var pendingCheckoutId = null;
+
+  function openCheckoutModal(headsetId) {
+    var headset = state.headsets.find(function (h) { return h.id === headsetId; });
+    if (!headset || !headset.session) return;
+    pendingCheckoutId = headsetId;
+    var elapsed = Date.now() - new Date(headset.session.checkinAt).getTime();
+    checkoutSummary.innerHTML =
+      "<div><strong>Headset " + (headsetId < 10 ? "0" + headsetId : headsetId) + "</strong></div>" +
+      "<div>Student ID: " + escapeHtml(headset.session.studentId) + "</div>" +
+      "<div>Email: " + escapeHtml(headset.session.email) + "</div>" +
+      "<div>Checked in: " + fmtDateTime(headset.session.checkinAt) + "</div>" +
+      "<div>Duration so far: " + fmtDuration(elapsed) + "</div>";
+    checkoutBackdrop.classList.add("open");
+  }
+
+  function closeCheckoutModal() {
+    checkoutBackdrop.classList.remove("open");
+    pendingCheckoutId = null;
+  }
+
+  document.getElementById("checkoutCancelBtn").addEventListener("click", closeCheckoutModal);
+  checkoutBackdrop.addEventListener("click", function (e) {
+    if (e.target === checkoutBackdrop) closeCheckoutModal();
+  });
+
+  document.getElementById("checkoutConfirmBtn").addEventListener("click", function () {
+    if (pendingCheckoutId == null) return;
+    var headset = state.headsets.find(function (h) { return h.id === pendingCheckoutId; });
+    if (!headset || !headset.session) return;
+
+    var checkoutAt = new Date().toISOString();
+    var durationMs = new Date(checkoutAt).getTime() - new Date(headset.session.checkinAt).getTime();
+
+    state.log.push({
+      id: state.nextLogId++,
+      headsetId: headset.id,
+      studentId: headset.session.studentId,
+      email: headset.session.email,
+      checkinAt: headset.session.checkinAt,
+      checkoutAt: checkoutAt,
+      durationMs: durationMs
+    });
+
+    headset.status = "available";
+    headset.session = null;
+
+    save();
+    renderAll();
+    closeCheckoutModal();
+  });
+
+  // ---------- Grid click delegation ----------
+
+  checkinGrid.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-action='checkin']");
+    if (!btn) return;
+    openCheckinModal(parseInt(btn.getAttribute("data-id"), 10));
+  });
+
+  adminGrid.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-action='checkout']");
+    if (!btn) return;
+    openCheckoutModal(parseInt(btn.getAttribute("data-id"), 10));
+  });
+
+  // ---------- Log toolbar ----------
+
+  document.getElementById("logSearch").addEventListener("input", renderLog);
+
+  document.getElementById("exportCsvBtn").addEventListener("click", function () {
+    var header = ["Headset", "Student ID", "Email", "Checked In", "Returned", "Duration (min)"];
+    var rows = state.log.slice().sort(function (a, b) {
+      return new Date(a.checkinAt) - new Date(b.checkinAt);
+    }).map(function (e) {
+      return [
+        e.headsetId,
+        e.studentId,
+        e.email,
+        new Date(e.checkinAt).toLocaleString(),
+        new Date(e.checkoutAt).toLocaleString(),
+        (e.durationMs / 60000).toFixed(1)
+      ];
+    });
+
+    function csvField(v) {
+      var s = String(v == null ? "" : v);
+      if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    }
+
+    var csv = [header].concat(rows).map(function (r) { return r.map(csvField).join(","); }).join("\r\n");
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "vr-headset-usage-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("clearLogBtn").addEventListener("click", function () {
+    if (!state.log.length) return;
+    var ok = window.confirm("This permanently deletes " + state.log.length + " logged session(s) from this browser. Export CSV first if you need a record. Continue?");
+    if (!ok) return;
+    state.log = [];
+    save();
+    renderAll();
+  });
+
+  // ---------- Settings ----------
+
+  var emailDomainInput = document.getElementById("emailDomainInput");
+  var adminPinSetting = document.getElementById("adminPinSetting");
+  emailDomainInput.value = state.settings.emailDomain || "";
+
+  document.getElementById("saveSettingsBtn").addEventListener("click", async function () {
+    var newPin = adminPinSetting.value.trim();
+    if (newPin && newPin.length < 4) {
+      alert("PIN must be at least 4 characters.");
+      return;
+    }
+    state.settings.emailDomain = emailDomainInput.value.trim().replace(/^@/, "");
+    if (newPin) {
+      state.settings.adminPinHash = await sha256Hex(newPin);
+    }
+    save();
+    adminPinSetting.value = "";
+    alert("Settings saved.");
+  });
+
+  // ---------- Init ----------
+
+  renderAll();
+  setInterval(updateTimers, 1000);
+
+  ensureAdminPin().then(function () {
+    if (pendingFirstRunPin) {
+      alert("Admin Portal PIN created: " + pendingFirstRunPin +
+        "\n\nWrite this down now — it will not be shown again. Open the Admin Portal tab to log in, then change it under Settings.");
+      pendingFirstRunPin = null;
+    }
+  });
+
+  window.addEventListener("beforeunload", function (e) {
+    var anyInUse = state.headsets.some(function (h) { return h.status === "in-use"; });
+    if (anyInUse) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
